@@ -138,7 +138,7 @@ def allocate_stock(
     audit_stock_action(
         db,
         context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="allocation.create",
         entity_type="allocation",
         entity_id=allocation.id,
@@ -157,7 +157,7 @@ def allocate_stock(
     emit_stock_event(
         db,
         context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.allocation.reserved",
         entity_type="allocation",
         entity_id=allocation.id,
@@ -238,7 +238,7 @@ def release_allocation(
     audit_stock_action(
         db,
         context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="allocation.release",
         entity_type="allocation",
         entity_id=allocation.id,
@@ -252,7 +252,7 @@ def release_allocation(
     emit_stock_event(
         db,
         context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.allocation.released",
         entity_type="allocation",
         entity_id=allocation.id,

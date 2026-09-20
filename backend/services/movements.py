@@ -223,7 +223,7 @@ def sale_out_stock(
 
     audit_stock_action(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="movement.sale_out",
         entity_type="movement",
         entity_id=ledger.id,
@@ -237,7 +237,7 @@ def sale_out_stock(
     )
     emit_stock_event(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.movement.sale_out",
         entity_type="movement",
         entity_id=ledger.id,
@@ -329,7 +329,7 @@ def purchase_in_stock(
 
     audit_stock_action(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="movement.purchase_in",
         entity_type="movement",
         entity_id=ledger.id,
@@ -341,7 +341,7 @@ def purchase_in_stock(
     )
     emit_stock_event(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.movement.purchase_in",
         entity_type="movement",
         entity_id=ledger.id,
@@ -447,7 +447,7 @@ def return_in_stock(
 
     audit_stock_action(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="movement.return_in",
         entity_type="movement",
         entity_id=ledger.id,
@@ -461,7 +461,7 @@ def return_in_stock(
     )
     emit_stock_event(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.movement.return_in",
         entity_type="movement",
         entity_id=ledger.id,
@@ -570,7 +570,7 @@ def damage_out_stock(
 
     audit_stock_action(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         action="movement.damage_out",
         entity_type="movement",
         entity_id=ledger.id,
@@ -582,7 +582,7 @@ def damage_out_stock(
     )
     emit_stock_event(
         db, context=action_context,
-        branch_id=warehouse.branch_id or action_context.branch_id,
+        branch_id=warehouse.id or action_context.branch_id,
         event_name="stock.movement.damage_out",
         entity_type="movement",
         entity_id=ledger.id,
@@ -596,7 +596,7 @@ def damage_out_stock(
     if new_qty < 0:
         emit_stock_event(
             db, context=action_context,
-            branch_id=warehouse.branch_id or action_context.branch_id,
+            branch_id=warehouse.id or action_context.branch_id,
             event_name="stock.balance.negative_warning",
             entity_type="balance",
             entity_id=balance.id,
