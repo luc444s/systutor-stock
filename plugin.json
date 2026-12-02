@@ -3,9 +3,7 @@
   "name": "Stock",
   "version": "0.2.0",
   "api_version": "1",
-  "requires": [
-    "productos"
-  ],
+  "requires": [],
   "backend_entrypoint": "backend.plugin:register",
   "frontend_entrypoint": "frontend/register.ts",
   "permissions": [

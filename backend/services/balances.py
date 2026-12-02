@@ -6,7 +6,6 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 from systutor.kernel.tenants.models import Branch
 
-from plugins.productos.backend.models import Product
 from plugins.stock.backend.models import StockBalance, StockConfig, StockLedger
 from plugins.stock.backend.schemas import (
     StockBalancePageRead,
@@ -14,7 +13,12 @@ from plugins.stock.backend.schemas import (
     StockConfigRead,
     StockLedgerRead,
 )
-from plugins.stock.backend.services.catalog import require_product, require_warehouse
+from plugins.stock.backend.services.catalog import Product, require_product, require_warehouse
+
+
+def _opaque_product(*, tenant_id: str, product_id: str) -> Product:
+    """Product ids are opaque after the catalog removal (A.SPEC 0051)."""
+    return Product(id=product_id, tenant_id=tenant_id)
 
 
 def _as_float(value: Decimal | float | int | None) -> float | None:
@@ -68,94 +72,12 @@ def _ensure_catalog_balances(
     warehouse_id: str | None,
     allowed_warehouse_ids: tuple[str, ...] | None,
 ) -> None:
-    """Regla de negocio: todo producto del catálogo sin balance se crea en 0.
+    """No catalog exists after A.SPEC 0051; there is nothing to materialize.
 
-    Al listar stock, los productos que el sistema detecta y no tienen balance
-    (en los almacenes consultados) se materializan automáticamente con 0.
+    Balances are created explicitly through ``ensure_balances_for_product``
+    using opaque product ids, not by scanning a removed catalog table.
     """
-    from datetime import UTC, datetime
-    from uuid import uuid4
-
-    from sqlalchemy import and_
-    from systutor.kernel.auth.models import User
-
-    # Guarda de estado estable: si el tenant ya tiene balances y los almacenes
-    # consultados ya estan cubiertos, no re-barre catalogo x almacenes en cada
-    # listado. La materializacion de productos nuevos la cubre el evento
-    # product.created -> ensure_balances_for_product.
-    existing_any = db.scalar(
-        select(StockBalance.id).where(StockBalance.tenant_id == tenant_id).limit(1)
-    )
-    if existing_any is not None:
-        covered = set(
-            db.scalars(
-                select(StockBalance.warehouse_id)
-                .where(StockBalance.tenant_id == tenant_id)
-                .distinct()
-            )
-        )
-        if warehouse_id is not None:
-            requested = {warehouse_id}
-        elif allowed_warehouse_ids:
-            requested = set(allowed_warehouse_ids)
-        else:
-            requested = set(
-                db.scalars(
-                    select(Branch.id).where(
-                        and_(
-                            Branch.tenant_id == tenant_id,
-                            Branch.is_active.is_(True),
-                        )
-                    )
-                )
-            )
-        if requested and requested <= covered:
-            return
-
-    products = list(db.scalars(select(Product).where(Product.tenant_id == tenant_id)))
-    warehouses_q = select(Branch).where(
-        and_(
-            Branch.tenant_id == tenant_id,
-            Branch.is_active.is_(True),
-        )
-    )
-    if warehouse_id is not None:
-        warehouses_q = warehouses_q.where(Branch.id == warehouse_id)
-    elif allowed_warehouse_ids:
-        warehouses_q = warehouses_q.where(Branch.id.in_(list(allowed_warehouse_ids)))
-    warehouses = list(db.scalars(warehouses_q))
-    if not products or not warehouses:
-        return
-
-    existing_balance_pairs: set[tuple[str, str]] = {
-        (product_id, warehouse_id)
-        for product_id, warehouse_id in db.execute(
-            select(StockBalance.product_id, StockBalance.warehouse_id).where(
-                StockBalance.tenant_id == tenant_id
-            )
-        ).all()
-    }
-    updated_by = db.scalar(select(User.id).order_by(User.created_at).limit(1))
-    now = datetime.now(UTC)
-    for product in products:
-        for warehouse in warehouses:
-            key = (product.id, warehouse.id)
-            if key in existing_balance_pairs:
-                continue
-            db.add(
-                StockBalance(
-                    id=str(uuid4()),
-                    tenant_id=tenant_id,
-                    product_id=product.id,
-                    warehouse_id=warehouse.id,
-                    quantity=0,
-                    reserved_quantity=0,
-                    total_cost=0,
-                    updated_at=now,
-                    updated_by=updated_by,
-                )
-            )
-    db.commit()
+    return
 
 
 def list_balances(
@@ -179,8 +101,7 @@ def list_balances(
             allowed_warehouse_ids=allowed_warehouse_ids,
         )
     stmt = (
-        select(StockBalance, Product, Branch, StockConfig)
-        .join(Product, Product.id == StockBalance.product_id)
+        select(StockBalance, Branch, StockConfig)
         .join(Branch, Branch.id == StockBalance.warehouse_id)
         .outerjoin(
             StockConfig,
@@ -196,8 +117,7 @@ def list_balances(
         term = f"%{q.strip()}%"
         stmt = stmt.where(
             or_(
-                Product.sku.ilike(term),
-                Product.name.ilike(term),
+                StockBalance.product_id.ilike(term),
                 Branch.name.ilike(term),
                 Branch.code.ilike(term),
             )
@@ -217,14 +137,21 @@ def list_balances(
 
     total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = db.execute(
-        stmt.order_by(Product.name.asc(), Branch.name.asc()).offset(offset).limit(limit)
+        stmt.order_by(StockBalance.product_id.asc(), Branch.name.asc())
+        .offset(offset)
+        .limit(limit)
     ).all()
     return StockBalancePageRead(
         items=[
             _build_balance_read(
-                balance=balance, product=product, warehouse=warehouse, config=config
+                balance=balance,
+                product=_opaque_product(
+                    tenant_id=balance.tenant_id, product_id=balance.product_id
+                ),
+                warehouse=warehouse,
+                config=config,
             )
-            for balance, product, warehouse, config in rows
+            for balance, warehouse, config in rows
         ],
         total=int(total),
         limit=limit,
@@ -375,11 +302,10 @@ def list_configs(
     allowed_warehouse_ids: tuple[str, ...] | None,
 ) -> list[StockConfigRead]:
     stmt = (
-        select(StockConfig, Product, Branch)
-        .join(Product, Product.id == StockConfig.product_id)
+        select(StockConfig, Branch)
         .join(Branch, Branch.id == StockConfig.warehouse_id)
         .where(StockConfig.tenant_id == tenant_id)
-        .order_by(Product.name.asc(), Branch.name.asc())
+        .order_by(StockConfig.product_id.asc(), Branch.name.asc())
     )
     if product_id:
         stmt = stmt.where(StockConfig.product_id == product_id)
@@ -393,8 +319,12 @@ def list_configs(
             id=config.id,
             tenant_id=config.tenant_id,
             product_id=config.product_id,
-            product_sku=product.sku,
-            product_name=product.name,
+            product_sku=_opaque_product(
+                tenant_id=config.tenant_id, product_id=config.product_id
+            ).sku,
+            product_name=_opaque_product(
+                tenant_id=config.tenant_id, product_id=config.product_id
+            ).name,
             warehouse_id=config.warehouse_id,
             warehouse_code=warehouse.code,
             warehouse_name=warehouse.name,
@@ -405,7 +335,7 @@ def list_configs(
             updated_at=config.updated_at,
             updated_by=config.updated_by,
         )
-        for config, product, warehouse in rows
+        for config, warehouse in rows
     ]
 
 
@@ -421,8 +351,7 @@ def list_global_ledger(
     offset: int,
 ) -> list[StockLedgerRead]:
     stmt = (
-        select(StockLedger, Product, Branch)
-        .join(Product, Product.id == StockLedger.product_id)
+        select(StockLedger, Branch)
         .join(Branch, Branch.id == StockLedger.warehouse_id)
         .where(
             StockLedger.tenant_id == tenant_id,
@@ -447,8 +376,12 @@ def list_global_ledger(
             id=ledger.id,
             tenant_id=ledger.tenant_id,
             product_id=ledger.product_id,
-            product_sku=product.sku,
-            product_name=product.name,
+            product_sku=_opaque_product(
+                tenant_id=ledger.tenant_id, product_id=ledger.product_id
+            ).sku,
+            product_name=_opaque_product(
+                tenant_id=ledger.tenant_id, product_id=ledger.product_id
+            ).name,
             warehouse_id=ledger.warehouse_id,
             warehouse_code=warehouse.code,
             warehouse_name=warehouse.name,
@@ -465,7 +398,7 @@ def list_global_ledger(
             created_by=ledger.created_by,
             created_at=ledger.created_at,
         )
-        for ledger, product, warehouse in rows
+        for ledger, warehouse in rows
     ]
 
 

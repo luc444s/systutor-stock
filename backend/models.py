@@ -61,7 +61,7 @@ class StockLedger(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     product_id: Mapped[str] = mapped_column(
-        ForeignKey("prod_products.id"), nullable=False, index=True
+        String(36), nullable=False, index=True
     )
     warehouse_id: Mapped[str] = mapped_column(
         ForeignKey("branches.id"), nullable=False, index=True
@@ -96,7 +96,7 @@ class StockBalance(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     product_id: Mapped[str] = mapped_column(
-        ForeignKey("prod_products.id"), nullable=False, index=True
+        String(36), nullable=False, index=True
     )
     warehouse_id: Mapped[str] = mapped_column(
         ForeignKey("branches.id"), nullable=False, index=True
@@ -125,7 +125,7 @@ class StockConfig(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     product_id: Mapped[str] = mapped_column(
-        ForeignKey("prod_products.id"), nullable=False, index=True
+        String(36), nullable=False, index=True
     )
     warehouse_id: Mapped[str] = mapped_column(
         ForeignKey("branches.id"), nullable=False, index=True
@@ -166,7 +166,7 @@ class StockAllocation(Base):
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), nullable=False, index=True)
     allocation_group_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     product_id: Mapped[str] = mapped_column(
-        ForeignKey("prod_products.id"), nullable=False, index=True
+        String(36), nullable=False, index=True
     )
     warehouse_id: Mapped[str] = mapped_column(
         ForeignKey("branches.id"), nullable=False, index=True

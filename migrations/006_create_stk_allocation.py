@@ -16,7 +16,7 @@ def upgrade(db) -> None:
                 id                  VARCHAR(36) PRIMARY KEY,
                 tenant_id           VARCHAR(36) NOT NULL REFERENCES tenants(id),
                 allocation_group_id VARCHAR(36),
-                product_id          VARCHAR(36) NOT NULL REFERENCES prod_products(id),
+                product_id          VARCHAR(36) NOT NULL,
                 warehouse_id        VARCHAR(36) NOT NULL REFERENCES branches(id),
                 quantity            NUMERIC(12,3) NOT NULL,
                 remaining_quantity  NUMERIC(12,3) NOT NULL,

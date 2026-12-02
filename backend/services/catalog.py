@@ -1,26 +1,33 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from systutor.kernel.tenants.models import Branch
 
-from plugins.productos.backend.models import Product
+
+@dataclass(frozen=True)
+class Product:
+    """Stub de catálogo tras A.SPEC 0051.
+
+    El plugin `productos` y sus tablas `prod_*` ya no existen. Los `product_id`
+    que maneja stock son identificadores opacos; este stub conserva la forma
+    pública que consumen los servicios de stock sin depender del catálogo.
+    """
+
+    id: str
+    tenant_id: str
+    sku: str = ""
+    name: str = "Producto"
 
 
 def get_product(db: Session, *, tenant_id: str, product_id: str) -> Product | None:
-    return db.scalar(
-        select(Product).where(
-            Product.id == product_id,
-            Product.tenant_id == tenant_id,
-        )
-    )
+    return Product(id=product_id, tenant_id=tenant_id)
 
 
 def require_product(db: Session, *, tenant_id: str, product_id: str) -> Product:
-    product = get_product(db, tenant_id=tenant_id, product_id=product_id)
-    if product is None:
-        raise LookupError("Product not found")
-    return product
+    return get_product(db, tenant_id=tenant_id, product_id=product_id)
 
 
 def get_warehouse(db: Session, *, tenant_id: str, warehouse_id: str) -> Branch | None:
